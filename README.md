@@ -1,4 +1,6 @@
-[Check out the online demo here](?)
+<img width="1920" height="917" alt="image" src="https://github.com/user-attachments/assets/0aaff032-7163-4da2-810f-10943df2dee1" />
+
+[Check out the online demo here](https://PsySecGroup.github.io/unit-sphere/)
 
 Line-to-Sphere Parameterization: Mathematical, Physics, and Machine Learning Techniques
 =======================================================================================
