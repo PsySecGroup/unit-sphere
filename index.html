@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sphere Line Mapping</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            background: #1a1a1a;
+            color: #ffffff;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+        #controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 10px;
+            min-width: 320px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+        input[type="range"] {
+            width: 100%;
+        }
+        input[type="number"] {
+            width: 60px;
+            padding: 3px;
+            background: #333;
+            color: white;
+            border: 1px solid #555;
+            border-radius: 3px;
+            margin: 0 5px;
+        }
+        .range-inputs {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 5px;
+            font-size: 12px;
+        }
+        .value-display {
+            color: #4CAF50;
+            font-weight: bold;
+        }
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+        select {
+            width: 100%;
+            padding: 5px;
+            background: #333;
+            color: white;
+            border: 1px solid #555;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div id="controls">
+        <h3 style="margin-top: 0;">Sphere Line Mapping</h3>
+        
+        <div class="control-group">
+            <label>Waveform Type:</label>
+            <select id="waveform-type">
+                <option value="uniform">Uniform Spiral</option>
+                <option value="accelerating">Accelerating Spiral</option>
+                <option value="golden">Golden Ratio Spiral</option>
+                <option value="wobble">Wobble Spiral</option>
+                <option value="harmonic">Harmonic Complex</option>
+                <option value="chaotic">Chaotic Attractor</option>
+            </select>
+        </div>
+        
+        <div class="control-group">
+            <label>Windings (n): <span class="value-display" id="windings-value">0.200 (10.0)</span></label>
+            <input type="range" id="windings" min="0" max="1" value="0.2" step="0.001">
+            <div class="range-inputs">
+                Min: <input type="number" id="windings-min" value="0.1" step="0.1">
+                Max: <input type="number" id="windings-max" value="50" step="1">
+            </div>
+        </div>
+        
+        <div class="control-group">
+            <label>Sphere Radius: <span class="value-display" id="radius-value">0.450 (5.0)</span></label>
+            <input type="range" id="radius" min="0" max="1" value="0.45" step="0.001">
+            <div class="range-inputs">
+                Min: <input type="number" id="radius-min" value="1" step="0.1">
+                Max: <input type="number" id="radius-max" value="10" step="0.1">
+            </div>
+        </div>
+        
+        <div class="control-group">
+            <label>Line Position (t): <span class="value-display" id="t-value">0.500</span></label>
+            <input type="range" id="t-param" min="0" max="1" value="0.5" step="0.001">
+        </div>
+        
+        <div class="control-group">
+            <label>Azimuth Offset: <span class="value-display" id="azimuth-value">0.000 (0.00°)</span></label>
+            <input type="range" id="azimuth" min="0" max="1" value="0" step="0.001">
+            <div class="range-inputs">
+                Min: <input type="number" id="azimuth-min" value="0" step="1">
+                Max: <input type="number" id="azimuth-max" value="360" step="1"> (degrees)
+            </div>
+        </div>
+    </div>
+    
+    <div id="info">
+        <strong>Vector Position:</strong><br>
+        x: <span id="vec-x">0.000</span><br>
+        y: <span id="vec-y">0.000</span><br>
+        z: <span id="vec-z">5.000</span>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Scene setup
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setClearColor(0x1a1a1a);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+        
+        camera.position.set(12, 8, 12);
+        camera.lookAt(0, 0, 0);
+        
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(10, 10, 10);
+        scene.add(directionalLight);
+        
+        // Sphere
+        let sphereGeometry = new THREE.SphereGeometry(5, 64, 64);
+        const sphereMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0x2196F3, 
+            transparent: true, 
+            opacity: 0.3,
+            wireframe: false
+        });
+        let sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
+        scene.add(sphere);
+        
+        // Wireframe sphere
+        const wireframeGeometry = new THREE.SphereGeometry(5, 32, 32);
+        const wireframeMaterial = new THREE.MeshBasicMaterial({ 
+            color: 0x4CAF50, 
+            wireframe: true,
+            transparent: true,
+            opacity: 0.2
+        });
+        let wireframeSphere = new THREE.Mesh(wireframeGeometry, wireframeMaterial);
+        scene.add(wireframeSphere);
+        
+        // Spiral line
+        let spiralLine;
+        
+        // Vector arrow
+        let vectorArrow;
+        const arrowHelper = new THREE.ArrowHelper(
+            new THREE.Vector3(0, 0, 1),
+            new THREE.Vector3(0, 0, 0),
+            5,
+            0xff0000,
+            1,
+            0.5
+        );
+        scene.add(arrowHelper);
+        
+        // Point marker
+        const pointGeometry = new THREE.SphereGeometry(0.2, 16, 16);
+        const pointMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+        const pointMarker = new THREE.Mesh(pointGeometry, pointMaterial);
+        scene.add(pointMarker);
+        
+        // Parameters
+        let params = {
+            waveformType: 'uniform',
+            windingsNormalized: 0.2,
+            windings: 10,
+            windingsMin: 0.1,
+            windingsMax: 50,
+            radiusNormalized: 0.45,
+            radius: 5,
+            radiusMin: 1,
+            radiusMax: 10,
+            t: 0.5,
+            azimuthNormalized: 0,
+            azimuthOffset: 0,
+            azimuthMin: 0,
+            azimuthMax: 360
+        };
+        
+        // Mapping functions
+        function normalizedToWindings(normalized) {
+            return params.windingsMin + normalized * (params.windingsMax - params.windingsMin);
+        }
+        
+        function normalizedToRadius(normalized) {
+            return params.radiusMin + normalized * (params.radiusMax - params.radiusMin);
+        }
+        
+        function normalizedToAzimuth(normalized) {
+            // Convert degrees to radians
+            const minRad = params.azimuthMin * Math.PI / 180;
+            const maxRad = params.azimuthMax * Math.PI / 180;
+            return minRad + normalized * (maxRad - minRad);
+        }
+        
+        // Waveform functions
+        const waveforms = {
+            uniform: (n) => (t) => 2 * Math.PI * n * t,
+            accelerating: (n) => (t) => 2 * Math.PI * n * t * t,
+            golden: (n) => (t) => 2 * Math.PI * n * t * 1.618033988749,
+            wobble: (n) => (t) => 2 * Math.PI * n * t + Math.sin(8 * Math.PI * t),
+            harmonic: (n) => (t) => {
+                // Complex harmonic with scaled frequency components
+                const baseRotation = 2 * Math.PI * n * t;
+                const modulation = 
+                       0.5 * Math.sin(3 * Math.PI * t) +
+                       0.3 * Math.sin(7 * Math.PI * t) +
+                       0.2 * Math.cos(13 * Math.PI * t) +
+                       0.15 * Math.sin(21 * Math.PI * t);
+                // Scale modulation proportionally to windings
+                return baseRotation + (modulation * n * 0.3);
+            },
+            chaotic: (n) => (t) => {
+                // Quasi-chaotic pattern with scaled nonlinear terms
+                const baseRotation = 2 * Math.PI * n * t;
+                const chaos1 = Math.sin(5 * Math.PI * t) * Math.cos(11 * Math.PI * t);
+                const chaos2 = Math.sin(17 * Math.PI * t * t) * 0.7;
+                const chaos3 = Math.cos(23 * Math.PI * Math.sqrt(t)) * 0.5;
+                const chaosTotal = chaos1 + chaos2 + chaos3;
+                // Scale chaos proportionally to maintain visual complexity
+                return baseRotation + (chaosTotal * n * 0.4);
+            }
+        };
+        
+        // Sphere line mapping function
+        function sphereLineMapping(waveform, radius, t, azimuthOffset) {
+            const phi = Math.PI * t;
+            const theta = waveform(t) + azimuthOffset;
+            
+            const sinPhi = Math.sin(phi);
+            const x = radius * sinPhi * Math.cos(theta);
+            const y = radius * sinPhi * Math.sin(theta);
+            const z = radius * Math.cos(phi);
+            
+            return { x, y, z, magnitude: radius };
+        }
+        
+        // Generate spiral
+        function generateSpiral() {
+            const points = [];
+            const waveform = waveforms[params.waveformType](params.windings);
+            
+            for (let t = 0; t <= 1; t += 0.001) {
+                const pos = sphereLineMapping(waveform, params.radius, t, params.azimuthOffset);
+                points.push(new THREE.Vector3(pos.x, pos.y, pos.z));
+            }
+            
+            return points;
+        }
+        
+        // Update visualization
+        function updateVisualization() {
+            // Update sphere size
+            scene.remove(sphere);
+            scene.remove(wireframeSphere);
+            sphereGeometry = new THREE.SphereGeometry(params.radius, 64, 64);
+            sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
+            scene.add(sphere);
+            
+            const wireframeGeometry = new THREE.SphereGeometry(params.radius, 32, 32);
+            wireframeSphere = new THREE.Mesh(wireframeGeometry, wireframeMaterial);
+            scene.add(wireframeSphere);
+            
+            // Update spiral
+            if (spiralLine) scene.remove(spiralLine);
+            const points = generateSpiral();
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineBasicMaterial({ color: 0xffff00, linewidth: 2 });
+            spiralLine = new THREE.Line(geometry, material);
+            scene.add(spiralLine);
+            
+            // Update vector
+            const waveform = waveforms[params.waveformType](params.windings);
+            const pos = sphereLineMapping(waveform, params.radius, params.t, params.azimuthOffset);
+            
+            const direction = new THREE.Vector3(pos.x, pos.y, pos.z).normalize();
+            arrowHelper.setDirection(direction);
+            arrowHelper.setLength(pos.magnitude, 1, 0.5);
+            
+            // Update point marker
+            pointMarker.position.set(pos.x, pos.y, pos.z);
+            
+            // Update info display
+            document.getElementById('vec-x').textContent = pos.x.toFixed(3);
+            document.getElementById('vec-y').textContent = pos.y.toFixed(3);
+            document.getElementById('vec-z').textContent = pos.z.toFixed(3);
+        }
+        
+        // Event listeners
+        document.getElementById('waveform-type').addEventListener('change', (e) => {
+            params.waveformType = e.target.value;
+            updateVisualization();
+        });
+        
+        document.getElementById('windings').addEventListener('input', (e) => {
+            params.windingsNormalized = parseFloat(e.target.value);
+            params.windings = normalizedToWindings(params.windingsNormalized);
+            document.getElementById('windings-value').textContent = 
+                params.windingsNormalized.toFixed(3) + ' (' + params.windings.toFixed(1) + ')';
+            updateVisualization();
+        });
+        
+        document.getElementById('windings-min').addEventListener('input', (e) => {
+            params.windingsMin = parseFloat(e.target.value);
+            params.windings = normalizedToWindings(params.windingsNormalized);
+            document.getElementById('windings-value').textContent = 
+                params.windingsNormalized.toFixed(3) + ' (' + params.windings.toFixed(1) + ')';
+            updateVisualization();
+        });
+        
+        document.getElementById('windings-max').addEventListener('input', (e) => {
+            params.windingsMax = parseFloat(e.target.value);
+            params.windings = normalizedToWindings(params.windingsNormalized);
+            document.getElementById('windings-value').textContent = 
+                params.windingsNormalized.toFixed(3) + ' (' + params.windings.toFixed(1) + ')';
+            updateVisualization();
+        });
+        
+        document.getElementById('radius').addEventListener('input', (e) => {
+            params.radiusNormalized = parseFloat(e.target.value);
+            params.radius = normalizedToRadius(params.radiusNormalized);
+            document.getElementById('radius-value').textContent = 
+                params.radiusNormalized.toFixed(3) + ' (' + params.radius.toFixed(1) + ')';
+            updateVisualization();
+        });
+        
+        document.getElementById('radius-min').addEventListener('input', (e) => {
+            params.radiusMin = parseFloat(e.target.value);
+            params.radius = normalizedToRadius(params.radiusNormalized);
+            document.getElementById('radius-value').textContent = 
+                params.radiusNormalized.toFixed(3) + ' (' + params.radius.toFixed(1) + ')';
+            updateVisualization();
+        });
+        
+        document.getElementById('radius-max').addEventListener('input', (e) => {
+            params.radiusMax = parseFloat(e.target.value);
+            params.radius = normalizedToRadius(params.radiusNormalized);
+            document.getElementById('radius-value').textContent = 
+                params.radiusNormalized.toFixed(3) + ' (' + params.radius.toFixed(1) + ')';
+            updateVisualization();
+        });
+        
+        document.getElementById('t-param').addEventListener('input', (e) => {
+            params.t = parseFloat(e.target.value);
+            document.getElementById('t-value').textContent = params.t.toFixed(3);
+            updateVisualization();
+        });
+        
+        document.getElementById('azimuth').addEventListener('input', (e) => {
+            params.azimuthNormalized = parseFloat(e.target.value);
+            params.azimuthOffset = normalizedToAzimuth(params.azimuthNormalized);
+            const degrees = (params.azimuthOffset * 180 / Math.PI).toFixed(2);
+            document.getElementById('azimuth-value').textContent = 
+                params.azimuthNormalized.toFixed(3) + ' (' + degrees + '°)';
+            updateVisualization();
+        });
+        
+        document.getElementById('azimuth-min').addEventListener('input', (e) => {
+            params.azimuthMin = parseFloat(e.target.value);
+            params.azimuthOffset = normalizedToAzimuth(params.azimuthNormalized);
+            const degrees = (params.azimuthOffset * 180 / Math.PI).toFixed(2);
+            document.getElementById('azimuth-value').textContent = 
+                params.azimuthNormalized.toFixed(3) + ' (' + degrees + '°)';
+            updateVisualization();
+        });
+        
+        document.getElementById('azimuth-max').addEventListener('input', (e) => {
+            params.azimuthMax = parseFloat(e.target.value);
+            params.azimuthOffset = normalizedToAzimuth(params.azimuthNormalized);
+            const degrees = (params.azimuthOffset * 180 / Math.PI).toFixed(2);
+            document.getElementById('azimuth-value').textContent = 
+                params.azimuthNormalized.toFixed(3) + ' (' + degrees + '°)';
+            updateVisualization();
+        });
+        
+        // Mouse controls
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        
+        renderer.domElement.addEventListener('mousedown', () => isDragging = true);
+        renderer.domElement.addEventListener('mouseup', () => isDragging = false);
+        renderer.domElement.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                const deltaX = e.clientX - previousMousePosition.x;
+                const deltaY = e.clientY - previousMousePosition.y;
+                
+                const rotationSpeed = 0.005;
+                
+                camera.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), deltaX * rotationSpeed);
+                const rightVector = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+                camera.position.applyAxisAngle(rightVector, deltaY * rotationSpeed);
+                
+                camera.lookAt(0, 0, 0);
+            }
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        });
+        
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            sphere.rotation.y += 0.001;
+            wireframeSphere.rotation.y += 0.001;
+            renderer.render(scene, camera);
+        }
+        
+        // Initialize
+        params.windings = normalizedToWindings(params.windingsNormalized);
+        params.radius = normalizedToRadius(params.radiusNormalized);
+        params.azimuthOffset = normalizedToAzimuth(params.azimuthNormalized);
+        updateVisualization();
+        animate();
+    </script>
+</body>
+</html>
